@@ -1,0 +1,10 @@
+maude tool: 'maude'
+ checking version: 3.5.1. OK.
+ checking installation: OK.
+[Theory QKIEv2_Ratchet] Theory loaded
+[Theory QKIEv2_Ratchet] Theory translated
+[Theory QKIEv2_Ratchet] Derivation checks started
+[Theory QKIEv2_Ratchet] Derivation checks ended
+[Theory QKIEv2_Ratchet] Theory closed
+[Saturating Sources] Step 1 (Max 5)
+[Saturating Sources] Done

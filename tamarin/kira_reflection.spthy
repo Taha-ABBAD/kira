@@ -1,0 +1,97 @@
+/*
+ * KIRA: self-session reflection against the XOR combiner
+ * (docs/specification.md, Sec. 4.2; paper, Sec. III).
+ *
+ * The initiator part of the handshake with the real XOR combiner
+ *   km = F(K_e, <'1', x>) XOR F(K_R, <'2', x>) XOR F(K_I, <'3', x>)
+ * and, with -D=NoIndex, the earlier unindexed combiner
+ *   km = F(K_e, x) XOR F(K_R, x) XOR F(K_I, x).
+ * To mirror the computational counterexample (which used a hash that leaks
+ * n_I), n_I is given to the adversary. There is no responder: any accepting
+ * initiator session is an authentication failure.
+ *
+ * The KEM is the textbook symbolic KEM (kemc(k, pk) with deterministic
+ * decapsulation): the reflection needs only that decapsulating the same
+ * ciphertext twice under the same key gives the same key, which holds for
+ * every KEM. (XOR with the KEM library's restriction-based KEM did not
+ * terminate in 40 minutes.)
+ *
+ * Expected: with the index no_reflection_accept is verified; with
+ * -D=NoIndex it is falsified (the adversary returns ct_R as ct_I).
+ */
+theory KIRA_Reflection
+begin
+
+builtins: hashing, xor
+
+functions: F/2, aenc/3, adec/3, kpk/1, kemc/2, kemd/2
+equations: adec(aenc(m, k, ad), k, ad) = m,
+           kemd(kemc(k, kpk(sk)), sk) = k
+
+rule Register_Honest:
+  [ Fr(~sk), Fr(~sigma) ]
+  --[ Reg($P) ]->
+  [ !Ltk($P, ~sk, ~sigma), Out(kpk(~sk)) ]
+
+restriction OneEntry:
+  "All P #i #j. Reg(P) @ #i & Reg(P) @ #j ==> #i = #j"
+
+restriction Equality:
+  "All x y #i. Eq(x, y) @ #i ==> x = y"
+
+rule Corrupt:
+  [ !Ltk($P, sk, sigma) ] --[ Corrupt($P) ]-> [ Out(<sk, sigma>) ]
+
+/* I1-I9 in a self-session: peer = own identity, ek_R = ek_P */
+rule I_1_self:
+  let ske = h(<'kg', ~esk, sig>)
+      eke = kpk(ske)
+      ctR = kemc(~kR, kpk(skP))
+      nI  = h(<'nI', ~esk, sig>)
+      TH1 = h(<'TH1', $P, kpk(skP), eke, ctR>)
+      k1  = F(~kR, <'m1', TH1>)
+      c1  = aenc(<$P, nI>, k1, TH1)
+  in
+  [ Fr(~s), Fr(~esk), Fr(~kR), !Ltk($P, skP, sig) ]
+  --[ Start(~s, $P) ]->
+  [ St(~s, $P, ske, ~kR, TH1, c1, nI), Out(<eke, ctR, c1>),
+    Out(nI) /* worst case: n_I leaks (cf. the leaky-hash counterexample) */ ]
+
+/* I10-I16, up to the t_2 check */
+#ifdef NoIndex
+rule I_2_self_unindexed:
+  let ekP = kpk(skP)
+      eke = kpk(ske)
+      kE  = kemd(ctE, ske)
+      kI  = kemd(ctI, skP)
+      TH2 = h(<'TH2', TH1, c1, $P, ekP, nI, ctE, ctI, nR>)
+      x   = <'km', TH2>
+      km  = F(kE, x) XOR F(kR, x) XOR F(kI, x)
+  in
+  [ St(~s, $P, ske, kR, TH1, c1, nI), !Ltk($P, skP, sig), In(<ctE, ctI, nR, t2>) ]
+  --[ Eq(t2, F(km, <'R', TH2>)), Accept(~s, $P) ]->
+  [ ]
+#else
+rule I_2_self_indexed:
+  let ekP = kpk(skP)
+      eke = kpk(ske)
+      kE  = kemd(ctE, ske)
+      kI  = kemd(ctI, skP)
+      TH2 = h(<'TH2', TH1, c1, $P, ekP, nI, ctE, ctI, nR>)
+      x   = <'km', TH2>
+      km  = F(kE, <'1', x>) XOR F(kR, <'2', x>) XOR F(kI, <'3', x>)
+  in
+  [ St(~s, $P, ske, kR, TH1, c1, nI), !Ltk($P, skP, sig), In(<ctE, ctI, nR, t2>) ]
+  --[ Eq(t2, F(km, <'R', TH2>)), Accept(~s, $P) ]->
+  [ ]
+#endif
+
+/* no responder exists, so any acceptance without corruption is a failure */
+lemma no_reflection_accept:
+  "All s P #a. Accept(s, P) @ #a ==> Ex #c. Corrupt(P) @ #c"
+
+lemma accept_reachable_with_corruption:
+  exists-trace
+  "Ex s P #a. Accept(s, P) @ #a"
+
+end

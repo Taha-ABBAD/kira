@@ -1,0 +1,24 @@
+maude tool: 'maude'
+ checking version: 3.5.1. OK.
+ checking installation: OK.
+[Theory QKIEv2_Reflection] Theory loaded
+[Theory QKIEv2_Reflection] Theory translated
+[Theory QKIEv2_Reflection] Derivation checks started
+[Theory QKIEv2_Reflection] Derivation checks ended
+[Theory QKIEv2_Reflection] Theory closed
+[Saturating Sources] Step 1 (Max 5)
+[Saturating Sources] Step 2 (Max 5)
+[Saturating Sources] Done
+
+==============================================================================
+summary of summaries:
+
+analyzed: qkiev2_reflection.spthy
+
+  output:          results/qkiev2_reflection.accept_reachable_with_corruption.proof.spthy
+  processing time: 5.81s
+  
+  no_reflection_accept (all-traces): analysis incomplete (1 steps)
+  accept_reachable_with_corruption (exists-trace): verified (22 steps)
+
+==============================================================================

@@ -1,0 +1,251 @@
+/*
+ * KIRA handshake (docs/specification.md, Sec. 6; paper, Fig. 1)
+ * Tamarin model using the KEM library of
+ * Cremers, Dax and Medinger ("Keeping Up with the KEMs", CCS 2024), pinned
+ * at SymbolicKEMs/CaseStudiesKEM b62e0ad (kemlib/).
+ *
+ * KEM: the library models both KEMs non-deterministically (keys and
+ * ciphertexts are fresh values tied together by restrictions). Run without
+ * binding flags, the KEM has NO binding property and the adversary may
+ * re-encapsulate known keys to other public keys (attComputingMaliciousEncaps)
+ * and decapsulate with any secret key it knows: this checks that KIRA
+ * needs no KEM binding property (paper, Thm. 6). Lemmas here: execut-
+ * ability, match security / UKS, sid uniqueness, origin-partner
+ * uniqueness, and secrecy of the initiator's ephemeral key and of K_R.
+ * Authentication, KCI, session-key secrecy and key independence are in
+ * kira_handshake_tb.spthy (textbook KEM): with this library they did not
+ * terminate within 15 minutes per lemma.
+ *
+ * Abstractions:
+ *  - F (KMAC256) is a free function; the position-indexed XOR combiner
+ *    Comb(K_e, K_R, K_I; x) is the free function comb/4 with positional
+ *    arguments (kira_reflection.spthy checks the XOR version separately);
+ *  - hardened coins coins(esk, sigma, l) are h(<l, esk, sigma>): the
+ *    adversary learns them only if it learns both the session seed esk
+ *    (RevealEph) and the hardening seed sigma (Corrupt);
+ *  - an encapsulation's shared key is revealed to whoever knows its coins
+ *    (rule Leak_EncapsKey), as for ML-KEM where K is a hash of the coins;
+ *  - identities are names $P; the directory maps each name to one key.
+ */
+theory KIRA_Handshake
+begin
+
+builtins: hashing
+
+functions: F/2, comb/4, aenc/3, adec/3
+equations: adec(aenc(m, k, ad), k, ad) = m
+
+#include "kemlib/KEMlibrary.splib"
+
+
+restriction Equality:
+  "All x y #i. Eq(x, y) @ #i ==> x = y"
+
+/* one directory entry per identity (honest or adversarial) */
+restriction OneEntry:
+  "All P #i #j. Reg(P) @ #i & Reg(P) @ #j ==> #i = #j"
+
+/* ------------------------------------------------------------------ */
+/* Setup and adversary queries                                         */
+/* ------------------------------------------------------------------ */
+
+rule Register_Honest:
+  [ Fr(~sk), Fr(~sigma) ]
+  --[ Reg($P), HonestReg($P), GoodKey(kem_pk(~sk)) ]->
+  [ !Ltk($P, ~sk, ~sigma), !Pk($P, kem_pk(~sk)), Out(kem_pk(~sk)) ]
+
+/* Register(ID, ek): any key, including a copy of an honest one */
+rule Register_Adversary:
+  [ In(pk) ]
+  --[ Reg($A), AdvReg($A) ]->
+  [ !Pk($A, pk) ]
+
+rule Corrupt:
+  [ !Ltk($P, sk, sigma) ]
+  --[ Corrupt($P) ]->
+  [ Out(<sk, sigma>) ]
+
+rule RevealEph:
+  [ !Eph(s, esk) ]
+  --[ RevealEph(s) ]->
+  [ Out(esk) ]
+
+rule RevealSessionKey:
+  [ !SessKey(s, K) ]
+  --[ RevealSK(s) ]->
+  [ Out(K) ]
+
+/* whoever knows the coins of an encapsulation knows its shared key */
+rule Leak_EncapsKey:
+  [ !EncCoins(c, k), In(c) ]
+  --[ LeakEncKey(k) ]->
+  [ Out(k) ]
+
+/* ------------------------------------------------------------------ */
+/* Initiator I1-I9                                                     */
+/* ------------------------------------------------------------------ */
+
+rule I_1:
+  let ske  = h(<'kg', ~esk, sigI>)
+      eke  = kem_pk(ske)
+      cR   = h(<'eR', ~esk, sigI>)
+      nI   = h(<'nI', ~esk, sigI>)
+      TH1  = h(<'TH1', $R, ekR, eke, ~ctR>)
+      k1   = F(~kR, <'m1', TH1>)
+      c1   = aenc(<$I, nI>, k1, TH1)
+      m1   = <eke, ~ctR, c1>
+  in
+  [ Fr(~s), Fr(~esk), !Ltk($I, skI, sigI), !Pk($R, ekR),
+    !KeyValues(~kR), !CTValues(~ctR) ]
+  --[ Encaps(~kR, ~ctR, ekR), GoodKey(eke),
+      StartI(~s, $I, $R), I_Out1(~s, m1), SecretsI(~s, $I, $R, ske, ~kR) ]->
+  [ StI1(~s, $I, $R, ske, ~kR, TH1, c1, nI, m1), !StateI1(~s, <ske, ~kR>),
+    !Eph(~s, ~esk), !EncCoins(cR, ~kR), Out(m1) ]
+
+/* RevealState between activations: dk_e and K_R (spec 6.6). The reveal
+ * reads a persistent copy, so it may also happen after the state is
+ * erased: a stronger adversary (sound for every lemma below, whose
+ * RevealState exceptions are either untimed or restricted to times before
+ * acceptance); it avoids backward-search loops on the linear state fact. */
+rule I_RevealState1:
+  [ !StateI1(s, v) ] --[ RevealState(s) ]-> [ Out(v) ]
+
+/* ------------------------------------------------------------------ */
+/* Responder R1-R17                                                    */
+/* ------------------------------------------------------------------ */
+
+rule R_1:
+  let ekR = kem_pk(skR)
+      TH1 = h(<'TH1', $R, ekR, eke, ctR>)
+      k1  = F(kR, <'m1', TH1>)
+      c1  = aenc(<I, nI>, k1, TH1)
+      m1  = <eke, ctR, c1>
+      cE  = h(<'eE', ~esk, sigR>)
+      cI  = h(<'eI', ~esk, sigR>)
+      nR  = h(<'nR', ~esk, sigR>)
+      TH2 = h(<'TH2', TH1, c1, I, ekI, nI, ~ctE, ~ctI, nR>)
+      km  = comb(~kE, kR, ~kI, <'km', TH2>)
+      t2  = F(km, <'R', TH2>)
+      TH3 = h(<'TH3', TH2, t2>)
+      K   = comb(~kE, kR, ~kI, <'sk', TH3>)
+      m2  = <~ctE, ~ctI, nR, t2>
+  in
+  [ Fr(~s), Fr(~esk), !Ltk($R, skR, sigR), In(m1), !Pk(I, ekI),
+    !KeyValues(kR), !KeyValues(~kE), !CTValues(~ctE),
+    !KeyValues(~kI), !CTValues(~ctI) ]
+  --[ Decaps(kR, ctR, ekR, skR),
+      Encaps(~kE, ~ctE, eke), Encaps(~kI, ~ctI, ekI),
+      R_In1(~s, $R, I, m1), R_Out2(~s, m2), RunningR(~s, $R, I, m1, m2),
+      SecretsR(~s, $R, I, ~kE, ~kI) ]->
+  [ StR1(~s, $R, I, ekR, ekI, km, K, TH3, m1, m2), !StateR1(~s, <km, K, TH3>),
+    !Eph(~s, ~esk), !EncCoins(cE, ~kE), !EncCoins(cI, ~kI), Out(m2) ]
+
+/* RevealState between activations: km, K (spec 6.6); persistent copy as
+ * for the initiator */
+rule R_RevealState1:
+  [ !StateR1(s, v) ] --[ RevealState(s) ]-> [ Out(v) ]
+
+/* ------------------------------------------------------------------ */
+/* Initiator I10-I16                                                   */
+/* ------------------------------------------------------------------ */
+
+rule I_2:
+  let ekI = kem_pk(skI)
+      eke = kem_pk(ske)
+      m2  = <ctE, ctI, nR, t2>
+      TH2 = h(<'TH2', TH1, c1, $I, ekI, nI, ctE, ctI, nR>)
+      km  = comb(kE, kR, kI, <'km', TH2>)
+      TH3 = h(<'TH3', TH2, t2>)
+      t3  = F(km, <'I', TH3>)
+      K   = comb(kE, kR, kI, <'sk', TH3>)
+  in
+  [ StI1(~s, $I, $R, ske, kR, TH1, c1, nI, m1), !Ltk($I, skI, sigI),
+    !Pk($R, ekR), In(m2), !KeyValues(kE), !KeyValues(kI) ]
+  --[ Decaps(kE, ctE, eke, ske), Decaps(kI, ctI, ekI, skI),
+      Eq(t2, F(km, <'R', TH2>)),
+      I_In2(~s, m2), I_Out3(~s, t3),
+      AcceptI(~s, $I, $R, K, <$I, $R, ekI, ekR, m1, m2, t3>),
+      Accept(~s, K, <$I, $R, ekI, ekR, m1, m2, t3>, 'I') ]->
+  [ !SessKey(~s, K), Out(t3) ]
+
+/* ------------------------------------------------------------------ */
+/* Responder R18-R19                                                   */
+/* ------------------------------------------------------------------ */
+
+rule R_2:
+  [ StR1(~s, $R, I, ekR, ekI, km, K, TH3, m1, m2), In(t3) ]
+  --[ Eq(t3, F(km, <'I', TH3>)), R_In3(~s, t3),
+      AcceptR(~s, $R, I, K, <I, $R, ekI, ekR, m1, m2, t3>),
+      Accept(~s, K, <I, $R, ekI, ekR, m1, m2, t3>, 'R') ]->
+  [ !SessKey(~s, K) ]
+
+/* ------------------------------------------------------------------ */
+/* Executability                                                       */
+/* ------------------------------------------------------------------ */
+
+lemma executable_honest_run:
+  exists-trace
+  "Ex s s2 I R K sid #a #b.
+     AcceptI(s, I, R, K, sid) @ #a & AcceptR(s2, R, I, K, sid) @ #b &
+     not (I = R) &
+     not (Ex P #c. Corrupt(P) @ #c) & not (Ex x #c. RevealEph(x) @ #c) &
+     not (Ex x #c. RevealState(x) @ #c) & not (Ex x #c. RevealSK(x) @ #c) &
+     not (Ex A #c. AdvReg(A) @ #c)"
+
+lemma executable_self_session:
+  exists-trace
+  "Ex s s2 P K sid #a #b.
+     AcceptI(s, P, P, K, sid) @ #a & AcceptR(s2, P, P, K, sid) @ #b &
+     not (Ex Q #c. Corrupt(Q) @ #c)"
+
+/* ------------------------------------------------------------------ */
+/* Security properties                                                 */
+
+/* Helper lemmas (proved first, reused): when each KEM shared secret or
+ * ephemeral decapsulation key can become known. They follow from the KEM
+ * library (decapsulation needs the secret key), hardening (coins need both
+ * esk and sigma) and the state-reveal rules. */
+lemma ske_secret [reuse]:
+  "All s I R ske kR #i #k. SecretsI(s, I, R, ske, kR) @ #i & K(ske) @ #k
+   ==> (Ex #c #e. Corrupt(I) @ #c & RevealEph(s) @ #e & #c < #k & #e < #k)
+     | (Ex #r. RevealState(s) @ #r & #r < #k)"
+
+lemma kR_secret [reuse]:
+  "All s I R ske kR #i #k. SecretsI(s, I, R, ske, kR) @ #i & K(kR) @ #k
+   ==> (Ex #c. Corrupt(R) @ #c & #c < #k)
+     | (Ex #c #e. Corrupt(I) @ #c & RevealEph(s) @ #e & #c < #k & #e < #k)
+     | (Ex #r. RevealState(s) @ #r & #r < #k)
+     | (Ex #a. AdvReg(R) @ #a)"
+
+
+/* ------------------------------------------------------------------ */
+
+/* Match security / UKS (Thm. 6): equal keys imply equal sid and
+ * different roles, with no restriction on the adversary. */
+lemma key_match:
+  "All s1 s2 K sid1 sid2 r1 r2 #a #b.
+     Accept(s1, K, sid1, r1) @ #a & Accept(s2, K, sid2, r2) @ #b &
+     not (s1 = s2)
+     ==> sid1 = sid2 & not (r1 = r2)"
+
+/* at most two sessions share a sid (Thm. 6, uniqueness) */
+lemma sid_unique_per_role:
+  "All s1 s2 K1 K2 sid r #a #b.
+     Accept(s1, K1, sid, r) @ #a & Accept(s2, K2, sid, r) @ #b
+     ==> s1 = s2"
+
+
+/* Injectivity (with sid_unique_per_role): an origin partner is unique,
+ * i.e. one (m1, m2) pair belongs to one responder session and one m1 to one
+ * initiator session, so no two accepting sessions share an origin partner. */
+lemma origin_partner_unique_responder:
+  "All s2 s3 R R3 I I3 m1 m2 #b #c.
+     R_In1(s2, R, I, m1) @ #b & R_Out2(s2, m2) @ #b &
+     R_In1(s3, R3, I3, m1) @ #c & R_Out2(s3, m2) @ #c
+     ==> s2 = s3"
+
+lemma origin_partner_unique_initiator:
+  "All s2 s3 m1 #b #c. I_Out1(s2, m1) @ #b & I_Out1(s3, m1) @ #c ==> s2 = s3"
+
+
+end

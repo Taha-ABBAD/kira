@@ -1,0 +1,270 @@
+/*
+ * KIRA ratchet and in-channel re-key (docs/specification.md, Sec. 7;
+ * paper, Fig. 1), bounded: two I->R records in epoch 0, the
+ * re-key (REKEY_EK as I->R record 2 of epoch 0, REKEY_CT as R->I record 0 of
+ * epoch 0), then two I->R records in epoch 1. Per-message forward secrecy
+ * and post-compromise security after one clean re-key (paper, Thm. 7), as
+ * symbolic lemmas. Unbounded sessions; each session runs this fixed
+ * schedule. Coverage: one re-key (e* = 1) with REKEY_CT as the first R->I
+ * record (j' = 0); a second re-key and R->I application records are not
+ * modeled. The synchronization condition of Thm. 7 guards against related-
+ * key effects of a real PRF, which a free function cannot express; with
+ * one re-key it coincides with clean delivery.
+ *
+ * The handshake is abstracted to a fresh shared key K per session
+ * (kira_handshake.spthy covers it; RevealHS models any handshake
+ * compromise). Re-key KEM: KEM library, non-binding. Re-key coins are
+ * h(<'rk', esk, sigma_rk>) (hardening). Chain keys: ck' = F(ck, 'ck'),
+ * mk = F(ck, 'mk'); new roots comb2(ck_{e,j_d}, K', <'rk', d, h>) with
+ * h = h(<'RKH', e, ek', ct'>) with e = '0'. Records are senc(payload, mk).
+ * RevealState(s, label) reveals the state a party holds between two
+ * activations; labels name the schedule position.
+ */
+theory KIRA_Ratchet
+begin
+
+builtins: hashing, symmetric-encryption
+
+functions: F/2, comb2/3
+
+#include "kemlib/KEMlibrary.splib"
+
+restriction Equality:
+  "All x y #i. Eq(x, y) @ #i ==> x = y"
+
+restriction OneEntry:
+  "All P #i #j. Reg(P) @ #i & Reg(P) @ #j ==> #i = #j"
+
+rule Register:
+  [ Fr(~sigrk) ] --[ Reg($P) ]-> [ !Ltk($P, ~sigrk) ]
+
+rule Corrupt:
+  [ !Ltk($P, sigrk) ] --[ Corrupt($P) ]-> [ Out(sigrk) ]
+
+rule RevealEph:
+  [ !Eph(s, who, esk) ] --[ RevealEph(s, who) ]-> [ Out(esk) ]
+
+rule RevealStageKey:
+  [ !Stage(s, d, e, i, mk) ] --[ RevealSK(s, d, e, i) ]-> [ Out(mk) ]
+
+rule RevealHS:
+  [ !HS(s, K) ] --[ RevealHS(s) ]-> [ Out(K) ]
+
+rule Leak_EncapsKey:
+  [ !EncCoins(c, k), In(c) ] --> [ Out(k) ]
+
+/* ---- abstract handshake ---- */
+rule Handshake:
+  let c0 = F(~K, <'ck', '0'>)
+      c1 = F(~K, <'ck', '1'>)
+  in
+  [ Fr(~s), Fr(~K), !Ltk($I, sI), !Ltk($R, sR) ]
+  --[ Start(~s, $I, $R) ]->
+  [ I_A(~s, $I, $R, c0, c1), R_A(~s, $I, $R, c0, c1), !HS(~s, ~K),
+    !St(~s, 'I_A', <c0, c1>), !St(~s, 'R_A', <c0, c1>) ]
+
+/* RevealState(s, label): the state a party holds at schedule position
+ * `label`, read from a persistent copy (so it may also be revealed after
+ * the party moved on: a stronger adversary, sound for the lemmas below,
+ * whose exceptions are untimed; it avoids backward-search loops) */
+rule RevealState:
+  [ !St(s, l, v) ] --[ RevealState(s, l) ]-> [ Out(v) ]
+
+/* ---- epoch 0, I->R records 0 and 1 ---- */
+rule I_send_0_0:
+  let mk = F(ck, 'mk') in
+  [ I_A(s, I, R, ck, cr), Fr(~m) ]
+  --[ StageI(s, '0', '0', '0', mk) ]->
+  [ I_B(s, I, R, F(ck, 'ck'), cr), !St(s, 'I_B', <F(ck, 'ck'), cr>),
+    !Stage(s, '0', '0', '0', mk), Out(senc(~m, mk)) ]
+
+rule R_recv_0_0:
+  let mk = F(ck, 'mk') in
+  [ R_A(s, I, R, ck, cs), In(senc(m, mk)) ]
+  --[ StageR(s, '0', '0', '0', mk) ]->
+  [ R_B(s, I, R, F(ck, 'ck'), cs), !St(s, 'R_B', <F(ck, 'ck'), cs>) ]
+
+
+rule I_send_0_1:
+  let mk = F(ck, 'mk') in
+  [ I_B(s, I, R, ck, cr), Fr(~m) ]
+  --[ StageI(s, '0', '0', '1', mk) ]->
+  [ I_C(s, I, R, F(ck, 'ck'), cr), !St(s, 'I_C', <F(ck, 'ck'), cr>),
+    !Stage(s, '0', '0', '1', mk), Out(senc(~m, mk)) ]
+
+rule R_recv_0_1:
+  let mk = F(ck, 'mk') in
+  [ R_B(s, I, R, ck, cs), In(senc(m, mk)) ]
+  --[ StageR(s, '0', '0', '1', mk) ]->
+  [ R_C(s, I, R, F(ck, 'ck'), cs), !St(s, 'R_C', <F(ck, 'ck'), cs>) ]
+
+
+/* ---- re-key: I-a, I-b (REKEY_EK = I->R record 2 of epoch 0) ---- */
+rule I_rekey_start:
+  let dkp = h(<'rk', ~esk, sI>)
+      ekp = kem_pk(dkp)
+      mk  = F(ck, 'mk')
+  in
+  [ I_C(s, I, R, ck, cr), !Ltk(I, sI), Fr(~esk) ]
+  --[ StageI(s, '0', '0', '2', mk), GoodKey(ekp), RekeyEKSent(s, ekp) ]->
+  [ I_D(s, I, R, F(ck, 'ck'), cr, dkp, ekp), !St(s, 'I_D', <F(ck, 'ck'), cr, dkp>),
+    !Eph(s, 'I', ~esk), !Stage(s, '0', '0', '2', mk), Out(senc(<'ek', ekp>, mk)) ]
+
+
+/* ---- R-a: one activation ---- */
+rule R_rekey:
+  let mk0 = F(ck, 'mk')                /* receive REKEY_EK, record (0,0,2) */
+      ckj = F(ck, 'ck')                /* ck^0_{0,3}                       */
+      cp  = h(<'rk', ~esk, sR>)
+      mk1 = F(cs, 'mk')                /* send REKEY_CT, record (1,0,0)    */
+      csj = F(cs, 'ck')                /* ck^1_{0,1}                       */
+      hh  = h(<'RKH', '0', ekp, ~ctp>)
+      r0  = comb2(ckj, ~kp, <'rk', '0', hh>)
+      r1  = comb2(csj, ~kp, <'rk', '1', hh>)
+  in
+  [ R_C(s, I, R, ck, cs), !Ltk(R, sR), Fr(~esk), In(senc(<'ek', ekp>, mk0)),
+    !KeyValues(~kp), !CTValues(~ctp) ]
+  --[ StageR(s, '0', '0', '2', mk0), StageR(s, '1', '0', '0', mk1),
+      Encaps(~kp, ~ctp, ekp), RekeyEKRecv(s, ekp), RekeyCTSent(s, ~ctp),
+      RootsR(s, r0, r1) ]->
+  [ R_E(s, I, R, r0, r1), !St(s, 'R_E', <r0, r1>), !Eph(s, 'R', ~esk),
+    !EncCoins(cp, ~kp), !Stage(s, '1', '0', '0', mk1), Out(senc(<'ct', ~ctp>, mk1)) ]
+
+
+/* ---- I-c ---- */
+rule I_rekey_finish:
+  let mk1 = F(cr, 'mk')
+      csj = F(cr, 'ck')
+      hh  = h(<'RKH', '0', ekp, ctp>)
+      r0  = comb2(ck, kp, <'rk', '0', hh>)
+      r1  = comb2(csj, kp, <'rk', '1', hh>)
+  in
+  [ I_D(s, I, R, ck, cr, dkp, ekp), In(senc(<'ct', ctp>, mk1)), !KeyValues(kp) ]
+  --[ Decaps(kp, ctp, ekp, dkp), StageI(s, '1', '0', '0', mk1),
+      RekeyCTRecv(s, ctp), RootsI(s, r0, r1) ]->
+  [ I_E(s, I, R, r0, r1), !St(s, 'I_E', <r0, r1>) ]
+
+
+/* ---- epoch 1, I->R records 0 and 1 ---- */
+rule I_send_1_0:
+  let mk = F(ck, 'mk') in
+  [ I_E(s, I, R, ck, cr), Fr(~m) ]
+  --[ StageI(s, '0', '1', '0', mk) ]->
+  [ I_F(s, I, R, F(ck, 'ck'), cr), !St(s, 'I_F', <F(ck, 'ck'), cr>),
+    !Stage(s, '0', '1', '0', mk), Out(senc(~m, mk)) ]
+
+rule R_recv_1_0:
+  let mk = F(ck, 'mk') in
+  [ R_E(s, I, R, ck, cs), In(senc(m, mk)) ]
+  --[ StageR(s, '0', '1', '0', mk) ]->
+  [ R_F(s, I, R, F(ck, 'ck'), cs), !St(s, 'R_F', <F(ck, 'ck'), cs>) ]
+
+
+rule I_send_1_1:
+  let mk = F(ck, 'mk') in
+  [ I_F(s, I, R, ck, cr), Fr(~m) ]
+  --[ StageI(s, '0', '1', '1', mk) ]->
+  [ I_G(s, I, R, F(ck, 'ck'), cr), !St(s, 'I_G', <F(ck, 'ck'), cr>),
+    !Stage(s, '0', '1', '1', mk), Out(senc(~m, mk)) ]
+
+rule R_recv_1_1:
+  let mk = F(ck, 'mk') in
+  [ R_F(s, I, R, ck, cs), In(senc(m, mk)) ]
+  --[ StageR(s, '0', '1', '1', mk) ]->
+  [ R_G(s, I, R, F(ck, 'ck'), cs), !St(s, 'R_G', <F(ck, 'ck'), cs>) ]
+
+
+/* ------------------------------------------------------------------ */
+
+lemma executable_full_schedule:
+  exists-trace
+  "Ex s mk #i #j. StageI(s, '0', '1', '1', mk) @ #i & StageR(s, '0', '1', '1', mk) @ #j &
+     not (Ex x l #r. RevealState(x, l) @ #r) & not (Ex P #r. Corrupt(P) @ #r) &
+     not (Ex x #r. RevealHS(x) @ #r)"
+
+lemma roots_agree_after_clean_rekey:
+  "All s a0 a1 b0 b1 ek ct #i #j #k #l #m #n.
+     RootsI(s, a0, a1) @ #i & RootsR(s, b0, b1) @ #j &
+     RekeyEKSent(s, ek) @ #k & RekeyEKRecv(s, ek) @ #l &
+     RekeyCTSent(s, ct) @ #m & RekeyCTRecv(s, ct) @ #n
+     ==> a0 = b0 & a1 = b1"
+
+/* Per-message FS, epoch 0, record 0: only its ancestors (the handshake key,
+ * I's state before sending it, R's state before receiving it) or the stage
+ * key itself reveal it; later state reveals and all corruptions do not. */
+lemma fs_epoch0_record0:
+  "All s mk #i #k. StageI(s, '0', '0', '0', mk) @ #i & K(mk) @ #k
+   ==> (Ex #r. RevealSK(s, '0', '0', '0') @ #r)
+     | (Ex #r. RevealHS(s) @ #r)
+     | (Ex #r. RevealState(s, 'I_A') @ #r)
+     | (Ex #r. RevealState(s, 'R_A') @ #r)"
+
+lemma fs_epoch0_record1:
+  "All s mk #i #k. StageI(s, '0', '0', '1', mk) @ #i & K(mk) @ #k
+   ==> (Ex #r. RevealSK(s, '0', '0', '1') @ #r)
+     | (Ex #r. RevealHS(s) @ #r)
+     | (Ex #r. RevealState(s, 'I_A') @ #r) | (Ex #r. RevealState(s, 'I_B') @ #r)
+     | (Ex #r. RevealState(s, 'R_A') @ #r) | (Ex #r. RevealState(s, 'R_B') @ #r)"
+
+/* Per-message FS in epoch 1: ancestors of mk^0_{1,0} are the handshake
+ * key, every direction-0 chain key of epoch 0 (states I_A..I_C, R_A..R_C),
+ * the pending dk' (I_D) and the epoch-1 roots (I_E, R_E). Later states
+ * (I_F, R_F, ...) and all corruptions are allowed. */
+lemma fs_epoch1_record0:
+  "All s mk #i #k. StageI(s, '0', '1', '0', mk) @ #i & K(mk) @ #k
+   ==> (Ex #r. RevealSK(s, '0', '1', '0') @ #r)
+     | (Ex #r. RevealHS(s) @ #r)
+     | (Ex #r. RevealState(s, 'I_A') @ #r) | (Ex #r. RevealState(s, 'I_B') @ #r)
+     | (Ex #r. RevealState(s, 'I_C') @ #r) | (Ex #r. RevealState(s, 'I_D') @ #r)
+     | (Ex #r. RevealState(s, 'I_E') @ #r)
+     | (Ex #r. RevealState(s, 'R_A') @ #r) | (Ex #r. RevealState(s, 'R_B') @ #r)
+     | (Ex #r. RevealState(s, 'R_C') @ #r) | (Ex #r. RevealState(s, 'R_E') @ #r)"
+
+/* PCS: an epoch-1 key stays secret after any compromise of the epoch-0
+ * state and of the handshake key, provided the re-key was clean
+ * (paper, Thm. 7, PCS case): ek' and ct' delivered unmodified, not
+ * both RevealEph and Corrupt of the same party for the re-key, and no state
+ * reveal from the start of the re-key until the epoch-1 ancestors are gone. */
+lemma pcs_epoch1_record0:
+  "All s I R mk ek ct #i #k #a #b #c #d #st.
+     StageI(s, '0', '1', '0', mk) @ #i & K(mk) @ #k & Start(s, I, R) @ #st &
+     RekeyEKSent(s, ek) @ #a & RekeyEKRecv(s, ek) @ #b &
+     RekeyCTSent(s, ct) @ #c & RekeyCTRecv(s, ct) @ #d
+   ==> (Ex #r. RevealSK(s, '0', '1', '0') @ #r)
+     | (Ex #r #q. RevealEph(s, 'I') @ #r & Corrupt(I) @ #q)
+     | (Ex #r #q. RevealEph(s, 'R') @ #r & Corrupt(R) @ #q)
+     | (Ex #r. RevealState(s, 'I_D') @ #r)
+     | (Ex #r. RevealState(s, 'I_E') @ #r)
+     | (Ex #r. RevealState(s, 'R_E') @ #r)"
+
+lemma pcs_epoch1_record1:
+  "All s I R mk ek ct #i #k #a #b #c #d #st.
+     StageI(s, '0', '1', '1', mk) @ #i & K(mk) @ #k & Start(s, I, R) @ #st &
+     RekeyEKSent(s, ek) @ #a & RekeyEKRecv(s, ek) @ #b &
+     RekeyCTSent(s, ct) @ #c & RekeyCTRecv(s, ct) @ #d
+   ==> (Ex #r. RevealSK(s, '0', '1', '1') @ #r)
+     | (Ex #r #q. RevealEph(s, 'I') @ #r & Corrupt(I) @ #q)
+     | (Ex #r #q. RevealEph(s, 'R') @ #r & Corrupt(R) @ #q)
+     | (Ex #r. RevealState(s, 'I_D') @ #r)
+     | (Ex #r. RevealState(s, 'I_E') @ #r) | (Ex #r. RevealState(s, 'I_F') @ #r)
+     | (Ex #r. RevealState(s, 'R_E') @ #r) | (Ex #r. RevealState(s, 'R_F') @ #r)"
+
+/* Clean delivery of the re-key records is necessary (paper, Thm. 7,
+ * PCS case): a constructive attack with only a state reveal of I before the
+ * re-key (I_C), no corruption, no seed or handshake reveal. The adversary
+ * can forge both re-key records (it knows the epoch-0 chain keys); the
+ * witness requires a modified ek' and I's epoch-1 key becomes known
+ * (expected: verified). An all-traces version (PCS without the delivery
+ * premise, expected falsified) did not terminate in 30 minutes. */
+lemma desync_attack_witness:
+  exists-trace
+  "Ex s I R mk ek ek2 #i #k #a #b #st #r.
+     StageI(s, '0', '1', '0', mk) @ #i & K(mk) @ #k & Start(s, I, R) @ #st &
+     RekeyEKSent(s, ek) @ #a & RekeyEKRecv(s, ek2) @ #b & not (ek = ek2) &
+     RevealState(s, 'I_C') @ #r &
+     not (Ex P #x. Corrupt(P) @ #x) & not (Ex x w #y. RevealEph(x, w) @ #y) &
+     not (Ex x #y. RevealHS(x) @ #y) &
+     not (Ex x d e i #y. RevealSK(x, d, e, i) @ #y) &
+     (All l #y. RevealState(s, l) @ #y ==> l = 'I_C')"
+
+end

@@ -1,0 +1,34 @@
+maude tool: 'maude'
+ checking version: 3.5.1. OK.
+ checking installation: OK.
+[Theory QKIEv2_Handshake_TB] Theory loaded
+[Theory QKIEv2_Handshake_TB] Theory translated
+[Theory QKIEv2_Handshake_TB] Derivation checks started
+[Theory QKIEv2_Handshake_TB] Derivation checks ended
+[Theory QKIEv2_Handshake_TB] Theory closed
+
+==============================================================================
+summary of summaries:
+
+analyzed: qkiev2_handshake_tb.spthy
+
+  output:          results/qkiev2_handshake_tb.origin_partner_unique_initiator.proof.spthy
+  processing time: 1.54s
+  
+  executable_honest_run (exists-trace): analysis incomplete (1 steps)
+  executable_self_session (exists-trace): analysis incomplete (1 steps)
+  kI_secret (all-traces): analysis incomplete (1 steps)
+  auth_initiator (all-traces): analysis incomplete (1 steps)
+  auth_responder (all-traces): analysis incomplete (1 steps)
+  secrecy_initiator (all-traces): analysis incomplete (1 steps)
+  secrecy_responder (all-traces): analysis incomplete (1 steps)
+  key_independence (all-traces): analysis incomplete (1 steps)
+  f3_exception_needed (all-traces): analysis incomplete (1 steps)
+  key_independence_responder (all-traces): analysis incomplete (1 steps)
+  key_match (all-traces): analysis incomplete (1 steps)
+  sid_implies_key (all-traces): analysis incomplete (1 steps)
+  sid_unique_per_role (all-traces): analysis incomplete (1 steps)
+  origin_partner_unique_responder (all-traces): analysis incomplete (1 steps)
+  origin_partner_unique_initiator (all-traces): verified (2 steps)
+
+==============================================================================

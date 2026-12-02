@@ -1,0 +1,270 @@
+/*
+ * KIRA handshake (docs/specification.md, Sec. 6; paper, Fig. 1):
+ * authentication, KCI, session-key secrecy and key independence
+ * with the textbook symbolic KEM.
+ *
+ * Companion of kira_handshake.spthy, which uses the KEM library of
+ * Cremers-Dax-Medinger to check match security / UKS against non-binding
+ * KEMs. With the library, the secrecy and authentication lemmas did not
+ * terminate within the time budget, so
+ * they are checked here with the standard equational KEM:
+ *   ct = kemc(k, pk),   kemd(kemc(k, kpk(sk)), sk) = k.
+ * Encapsulation coins are the shared key itself (k = coins), so whoever
+ * knows the coins knows the key, as for ML-KEM; decapsulation of a foreign
+ * ciphertext gives the irreducible kemd(ct, sk) (implicit rejection).
+ * This KEM is perfectly binding; binding questions belong to the library
+ * model.
+ *
+ * Other abstractions as in kira_handshake.spthy: comb/4 for the
+ * position-indexed combiner (XOR checked in kira_reflection.spthy),
+ * hardened coins h(<l, esk, sigma>), persistent copies for RevealState.
+ */
+theory KIRA_Handshake_TB
+begin
+
+builtins: hashing
+
+functions: F/2, comb/4, aenc/3, adec/3, kpk/1, kemc/2, kemd/2
+equations: adec(aenc(m, k, ad), k, ad) = m,
+           kemd(kemc(k, kpk(sk)), sk) = k
+
+restriction Equality:
+  "All x y #i. Eq(x, y) @ #i ==> x = y"
+
+restriction OneEntry:
+  "All P #i #j. Reg(P) @ #i & Reg(P) @ #j ==> #i = #j"
+
+rule Register_Honest:
+  [ Fr(~sk), Fr(~sigma) ]
+  --[ Reg($P), HonestReg($P) ]->
+  [ !Ltk($P, ~sk, ~sigma), !Pk($P, kpk(~sk)), Out(kpk(~sk)) ]
+
+rule Register_Adversary:
+  [ In(pk) ] --[ Reg($A), AdvReg($A) ]-> [ !Pk($A, pk) ]
+
+rule Corrupt:
+  [ !Ltk($P, sk, sigma) ] --[ Corrupt($P) ]-> [ Out(<sk, sigma>) ]
+
+rule RevealEph:
+  [ !Eph(s, esk) ] --[ RevealEph(s) ]-> [ Out(esk) ]
+
+rule RevealSessionKey:
+  [ !SessKey(s, K) ] --[ RevealSK(s) ]-> [ Out(K) ]
+
+rule RevealState:
+  [ !State(s, v) ] --[ RevealState(s) ]-> [ Out(v) ]
+
+/* I1-I9 */
+rule I_1:
+  let ske  = h(<'kg', ~esk, sigI>)
+      eke  = kpk(ske)
+      kR   = h(<'eR', ~esk, sigI>)
+      ctR  = kemc(kR, ekR)
+      nI   = h(<'nI', ~esk, sigI>)
+      TH1  = h(<'TH1', $R, ekR, eke, ctR>)
+      c1   = aenc(<$I, nI>, F(kR, <'m1', TH1>), TH1)
+      m1   = <eke, ctR, c1>
+  in
+  [ Fr(~s), Fr(~esk), !Ltk($I, skI, sigI), !Pk($R, ekR) ]
+  --[ StartI(~s, $I, $R), I_Out1(~s, m1) ]->
+  [ StI1(~s, $I, $R, ske, kR, TH1, c1, nI, m1), !State(~s, <ske, kR>),
+    !Eph(~s, ~esk), Out(m1) ]
+
+/* R1-R17 */
+rule R_1:
+  let ekR = kpk(skR)
+      kR  = kemd(ctR, skR)
+      TH1 = h(<'TH1', $R, ekR, eke, ctR>)
+      c1  = aenc(<I, nI>, F(kR, <'m1', TH1>), TH1)
+      m1  = <eke, ctR, c1>
+      kE  = h(<'eE', ~esk, sigR>)
+      kI  = h(<'eI', ~esk, sigR>)
+      ctE = kemc(kE, eke)
+      ctI = kemc(kI, ekI)
+      nR  = h(<'nR', ~esk, sigR>)
+      TH2 = h(<'TH2', TH1, c1, I, ekI, nI, ctE, ctI, nR>)
+      km  = comb(kE, kR, kI, <'km', TH2>)
+      t2  = F(km, <'R', TH2>)
+      TH3 = h(<'TH3', TH2, t2>)
+      K   = comb(kE, kR, kI, <'sk', TH3>)
+      m2  = <ctE, ctI, nR, t2>
+  in
+  [ Fr(~s), Fr(~esk), !Ltk($R, skR, sigR), In(m1), !Pk(I, ekI) ]
+  --[ R_In1(~s, $R, I, m1), R_Out2(~s, m2), SecretR(~s, $R, I, kI) ]->
+  [ StR1(~s, $R, I, ekR, ekI, km, K, TH3, m1, m2), !State(~s, <km, K, TH3>),
+    !Eph(~s, ~esk), Out(m2) ]
+
+/* I10-I16 */
+rule I_2:
+  let ekI = kpk(skI)
+      kE  = kemd(ctE, ske)
+      kI  = kemd(ctI, skI)
+      m2  = <ctE, ctI, nR, t2>
+      TH2 = h(<'TH2', TH1, c1, $I, ekI, nI, ctE, ctI, nR>)
+      km  = comb(kE, kR, kI, <'km', TH2>)
+      TH3 = h(<'TH3', TH2, t2>)
+      t3  = F(km, <'I', TH3>)
+      K   = comb(kE, kR, kI, <'sk', TH3>)
+  in
+  [ StI1(~s, $I, $R, ske, kR, TH1, c1, nI, m1), !Ltk($I, skI, sigI),
+    !Pk($R, ekR), In(m2) ]
+  --[ Eq(t2, F(km, <'R', TH2>)), I_In2(~s, m2), I_Out3(~s, t3),
+      AcceptI(~s, $I, $R, K, <$I, $R, ekI, ekR, m1, m2, t3>),
+      Accept(~s, K, <$I, $R, ekI, ekR, m1, m2, t3>, 'I') ]->
+  [ !SessKey(~s, K), Out(t3) ]
+
+/* R18-R19 */
+rule R_2:
+  [ StR1(~s, $R, I, ekR, ekI, km, K, TH3, m1, m2), In(t3) ]
+  --[ Eq(t3, F(km, <'I', TH3>)), R_In3(~s, t3),
+      AcceptR(~s, $R, I, K, <I, $R, ekI, ekR, m1, m2, t3>),
+      Accept(~s, K, <I, $R, ekI, ekR, m1, m2, t3>, 'R') ]->
+  [ !SessKey(~s, K) ]
+
+/* ------------------------------------------------------------------ */
+
+lemma executable_honest_run:
+  exists-trace
+  "Ex s s2 I R K sid #a #b.
+     AcceptI(s, I, R, K, sid) @ #a & AcceptR(s2, R, I, K, sid) @ #b &
+     not (I = R) &
+     not (Ex P #c. Corrupt(P) @ #c) & not (Ex x #c. RevealEph(x) @ #c) &
+     not (Ex x #c. RevealState(x) @ #c) & not (Ex x #c. RevealSK(x) @ #c) &
+     not (Ex A #c. AdvReg(A) @ #c)"
+
+lemma executable_self_session:
+  exists-trace
+  "Ex s s2 P K sid #a #b.
+     AcceptI(s, P, P, K, sid) @ #a & AcceptR(s2, P, P, K, sid) @ #b &
+     not (Ex Q #c. Corrupt(Q) @ #c)"
+
+/* Helper (proved first, reused by auth_responder): the responder's
+ * encapsulated key K_I to the initiator's static key stays secret unless
+ * the initiator is corrupted (or adversarial), or the responder is
+ * corrupted and this session's seed revealed. */
+lemma kI_secret [reuse, use_induction]:
+  "All s R I kI #i #k. SecretR(s, R, I, kI) @ #i & K(kI) @ #k
+   ==> (Ex #c. Corrupt(I) @ #c & #c < #k)
+     | (Ex #c #e. Corrupt(R) @ #c & RevealEph(s) @ #e & #c < #k & #e < #k)
+     | (Ex #a. AdvReg(I) @ #a)"
+
+lemma auth_initiator:
+  "All s I R K ekI ekR m1 m2 t3 #a.
+     AcceptI(s, I, R, K, <I, R, ekI, ekR, m1, m2, t3>) @ #a
+     ==>
+       (Ex s2 #b. R_In1(s2, R, I, m1) @ #b & R_Out2(s2, m2) @ #b & #b < #a)
+     | (Ex #c. Corrupt(R) @ #c & #c < #a)
+     | (Ex #c #d. Corrupt(I) @ #c & RevealEph(s) @ #d & #c < #a & #d < #a)
+     | (Ex #c. RevealState(s) @ #c & #c < #a)
+     | (Ex #c. AdvReg(R) @ #c)"
+
+lemma auth_responder:
+  "All s R I K ekI ekR m1 m2 t3 #a.
+     AcceptR(s, R, I, K, <I, R, ekI, ekR, m1, m2, t3>) @ #a
+     ==>
+       (Ex s2 #b #c. I_Out1(s2, m1) @ #b & I_In2(s2, m2) @ #c &
+                        I_Out3(s2, t3) @ #c & StartI(s2, I, R) @ #b &
+                        #c < #a)
+     | (Ex #c. Corrupt(I) @ #c & #c < #a)
+     | (Ex #c #d. Corrupt(R) @ #c & RevealEph(s) @ #d & #c < #a & #d < #a)
+     | (Ex #c. RevealState(s) @ #c & #c < #a)
+     | (Ex #c. AdvReg(I) @ #c)"
+
+lemma secrecy_initiator:
+  "All s I R K sid #a #k.
+     AcceptI(s, I, R, K, sid) @ #a & K(K) @ #k
+     ==>
+       (Ex #x. RevealSK(s) @ #x)
+     | (Ex s2 sid2 r #x #y. RevealSK(s2) @ #x & Accept(s2, K, sid2, r) @ #y)
+     | (Ex #x. RevealState(s) @ #x)
+     | (Ex s2 m1 m2 #x #y #z. RevealState(s2) @ #x & I_Out1(s, m1) @ #y &
+                             R_In1(s2, R, I, m1) @ #z & I_In2(s, m2) @ #a &
+                             R_Out2(s2, m2) @ #z)
+     | (Ex #x #y. Corrupt(I) @ #x & RevealEph(s) @ #y)
+     | (Ex s2 m1 m2 #x #y #z #w. Corrupt(R) @ #x & RevealEph(s2) @ #y &
+                                I_Out1(s, m1) @ #z & R_In1(s2, R, I, m1) @ #w &
+                                R_Out2(s2, m2) @ #w & I_In2(s, m2) @ #a)
+     | (Ex #x. Corrupt(R) @ #x & #x < #a &
+               not (Ex s2 m1 m2 #y #z. I_Out1(s, m1) @ #z &
+                                       R_In1(s2, R, I, m1) @ #y &
+                                       R_Out2(s2, m2) @ #y & I_In2(s, m2) @ #a))
+     | (Ex #x. AdvReg(R) @ #x)"
+
+lemma secrecy_responder:
+  "All s R I K sid #a #k.
+     AcceptR(s, R, I, K, sid) @ #a & K(K) @ #k
+     ==>
+       (Ex #x. RevealSK(s) @ #x)
+     | (Ex s2 sid2 r #x #y. RevealSK(s2) @ #x & Accept(s2, K, sid2, r) @ #y)
+     | (Ex #x. RevealState(s) @ #x)
+     | (Ex s2 m1 #x #y #z. RevealState(s2) @ #x & R_In1(s, R, I, m1) @ #y &
+                          I_Out1(s2, m1) @ #z)
+     | (Ex #x #y. Corrupt(R) @ #x & RevealEph(s) @ #y)
+     | (Ex s2 m1 #x #y #z #w. Corrupt(I) @ #x & RevealEph(s2) @ #y &
+                             R_In1(s, R, I, m1) @ #z & I_Out1(s2, m1) @ #w)
+     | (Ex #x. Corrupt(I) @ #x & #x < #a &
+               not (Ex s2 m1 #y #z. R_In1(s, R, I, m1) @ #y &
+                                    I_Out1(s2, m1) @ #z))
+     | (Ex #x. AdvReg(I) @ #x)"
+
+lemma key_independence:
+  "All s s2 I R K sid m1 m2 #a #b #c #k.
+     AcceptI(s, I, R, K, sid) @ #a & I_Out1(s, m1) @ #b &
+     R_In1(s2, R, I, m1) @ #c & R_Out2(s2, m2) @ #c & I_In2(s, m2) @ #a &
+     K(K) @ #k
+     ==>
+       (Ex #x. RevealEph(s) @ #x) | (Ex #x. RevealEph(s2) @ #x)
+     | (Ex #x. RevealState(s) @ #x) | (Ex #x. RevealState(s2) @ #x)
+     | (Ex s3 sid3 r #x #y. RevealSK(s3) @ #x & Accept(s3, K, sid3, r) @ #y)"
+
+/* The F3 exception of the freshness definition (paper, Sec. IV) is needed: if the seed of a
+ * session and the initiator's long-term key are both revealed, the key can
+ * leak (expected: falsified). */
+lemma f3_exception_needed:
+  "All s I R K sid #a #k #x #y.
+     AcceptI(s, I, R, K, sid) @ #a & K(K) @ #k &
+     Corrupt(I) @ #x & RevealEph(s) @ #y
+     ==> (Ex #z. RevealSK(s) @ #z)"
+
+/* KI for a responder test session (Cor. 3.1) */
+lemma key_independence_responder:
+  "All s s2 I R K sid m1 m2 #a #b #c #c2 #k.
+     AcceptR(s, R, I, K, sid) @ #a & R_In1(s, R, I, m1) @ #b &
+     R_Out2(s, m2) @ #b & I_Out1(s2, m1) @ #c & I_In2(s2, m2) @ #c2 &
+     K(K) @ #k
+     ==>
+       (Ex #x. RevealEph(s) @ #x) | (Ex #x. RevealEph(s2) @ #x)
+     | (Ex #x. RevealState(s) @ #x) | (Ex #x. RevealState(s2) @ #x)
+     | (Ex s3 sid3 r #x #y. RevealSK(s3) @ #x & Accept(s3, K, sid3, r) @ #y)"
+
+/* Match security (Thm. 6) in this model too, so that the "any session
+ * with the same key" exception of the secrecy lemmas equals F1 */
+lemma key_match:
+  "All s1 s2 K sid1 sid2 r1 r2 #a #b.
+     Accept(s1, K, sid1, r1) @ #a & Accept(s2, K, sid2, r2) @ #b &
+     not (s1 = s2)
+     ==> sid1 = sid2 & not (r1 = r2)"
+
+/* Thm. 6, other direction: partners (same sid, different roles) derive
+ * the same key */
+lemma sid_implies_key:
+  "All s1 s2 K1 K2 sid #a #b.
+     Accept(s1, K1, sid, 'I') @ #a & Accept(s2, K2, sid, 'R') @ #b
+     ==> K1 = K2"
+
+lemma sid_unique_per_role:
+  "All s1 s2 K1 K2 sid r #a #b.
+     Accept(s1, K1, sid, r) @ #a & Accept(s2, K2, sid, r) @ #b
+     ==> s1 = s2"
+
+/* with the authentication lemmas: injective agreement */
+lemma origin_partner_unique_responder:
+  "All s2 s3 R R3 I I3 m1 m2 #b #c.
+     R_In1(s2, R, I, m1) @ #b & R_Out2(s2, m2) @ #b &
+     R_In1(s3, R3, I3, m1) @ #c & R_Out2(s3, m2) @ #c
+     ==> s2 = s3"
+
+lemma origin_partner_unique_initiator:
+  "All s2 s3 m1 #b #c. I_Out1(s2, m1) @ #b & I_Out1(s3, m1) @ #c ==> s2 = s3"
+
+end

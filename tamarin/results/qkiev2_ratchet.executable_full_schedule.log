@@ -1,0 +1,29 @@
+maude tool: 'maude'
+ checking version: 3.5.1. OK.
+ checking installation: OK.
+[Theory QKIEv2_Ratchet] Theory loaded
+[Theory QKIEv2_Ratchet] Theory translated
+[Theory QKIEv2_Ratchet] Derivation checks started
+[Theory QKIEv2_Ratchet] Derivation checks ended
+[Theory QKIEv2_Ratchet] Theory closed
+[Saturating Sources] Step 1 (Max 5)
+[Saturating Sources] Done
+
+==============================================================================
+summary of summaries:
+
+analyzed: qkiev2_ratchet.spthy
+
+  output:          results/qkiev2_ratchet.executable_full_schedule.proof.spthy
+  processing time: 2.59s
+  
+  executable_full_schedule (exists-trace): verified (14 steps)
+  roots_agree_after_clean_rekey (all-traces): analysis incomplete (1 steps)
+  fs_epoch0_record0 (all-traces): analysis incomplete (1 steps)
+  fs_epoch0_record1 (all-traces): analysis incomplete (1 steps)
+  fs_epoch1_record0 (all-traces): analysis incomplete (1 steps)
+  pcs_epoch1_record0 (all-traces): analysis incomplete (1 steps)
+  pcs_epoch1_record1 (all-traces): analysis incomplete (1 steps)
+  desync_attack_witness (exists-trace): analysis incomplete (1 steps)
+
+==============================================================================
