@@ -1,0 +1,822 @@
+{
+ "trials": 10000,
+ "model": "KIRA: Monte-Carlo model of a handshake over a lossy\nIEEE 802.15.4 / 6LoWPAN / CoAP link. A model, not a measurement.\n\nUsage: python3 lossim.py RESULTS_DIR [TRIALS]\nReads RESULTS_DIR/sizes.json, writes RESULTS_DIR/loss.json.\n\nModel (each item is an assumption):\n- Link: 250 kbit/s O-QPSK; a frame of L bytes of MAC payload takes\n  (L + 25 + 21 + 6) * 8 / 250000 s on air (25 B MAC header, 21 B security\n  overhead, 6 B PHY header), i.e. a full frame carries 81 B of 6LoWPAN\n  payload as in RFC 4944.\n- Each packet gets 21 B of compressed IPv6/UDP (10 B) and CoAP (11 B)\n  headers. A packet of S bytes after headers fits one frame if S <= 81,\n  otherwise it is fragmented (RFC 4944): every fragment carries 72 B (FRAG1\n  and FRAGN headers, 8-byte offset units), so frames = ceil(S / 72).\n- Frame loss: independent with probability p, after any MAC-layer retries\n  (p is the residual loss). A packet arrives only if all its frames arrive;\n  lost fragments are not repaired individually.\n- Reliability: every protocol message is a confirmable CoAP request answered\n  by a 1-frame ACK (also lost with probability p). RFC 7252 parameters:\n  ACK_TIMEOUT 2 s, ACK_RANDOM_FACTOR 1.5, MAX_RETRANSMIT 4, the timeout\n  doubling at each retransmission. A message that exhausts MAX_RETRANSMIT\n  fails the handshake. A lost ACK causes a retransmission of a message that\n  had in fact arrived; the next message starts once the sender has its ACK.\n- Two transports: \"frag\" sends each message as one CoAP request fragmented\n  by 6LoWPAN; \"block64\" uses CoAP block-wise transfer (RFC 7959, Block1,\n  64-byte blocks, 3 B Block1 option), each block its own confirmable\n  exchange (stop-and-wait), so a lost frame costs one block, not the message.\n- Not modeled: CSMA/CA backoff, MAC acknowledgments and turnaround times,\n  duty cycling, correlated (bursty) loss, computation time (no Cortex-M4\n  measurements).\n",
+ "rows": [
+  {
+   "completion": 1.0,
+   "t_med": 0.1982079999999999,
+   "t_p95": 0.1982079999999999,
+   "frames_mean": 50.0,
+   "protocol": "KIRA suite 1 (ML-KEM-512)",
+   "transport": "frag",
+   "p": 0.0,
+   "airtime0_ms": 198.2079999999999,
+   "frames_per_attempt": [
+    23,
+    23,
+    1
+   ]
+  },
+  {
+   "completion": 0.6805,
+   "t_med": 9.805138265452634,
+   "t_p95": 47.35040583855705,
+   "frames_mean": 121.9259,
+   "protocol": "KIRA suite 1 (ML-KEM-512)",
+   "transport": "frag",
+   "p": 0.05,
+   "airtime0_ms": 198.2079999999999,
+   "frames_per_attempt": [
+    23,
+    23,
+    1
+   ]
+  },
+  {
+   "completion": 0.1122,
+   "t_med": 19.41647195490356,
+   "t_p95": 55.929022927355575,
+   "frames_mean": 131.2616,
+   "protocol": "KIRA suite 1 (ML-KEM-512)",
+   "transport": "frag",
+   "p": 0.1,
+   "airtime0_ms": 198.2079999999999,
+   "frames_per_attempt": [
+    23,
+    23,
+    1
+   ]
+  },
+  {
+   "completion": 0.0007,
+   "t_med": 38.42185388223191,
+   "t_p95": 44.11274421082289,
+   "frames_mean": 116.6317,
+   "protocol": "KIRA suite 1 (ML-KEM-512)",
+   "transport": "frag",
+   "p": 0.2,
+   "airtime0_ms": 198.2079999999999,
+   "frames_per_attempt": [
+    23,
+    23,
+    1
+   ]
+  },
+  {
+   "completion": 1.0,
+   "t_med": 0.2758719999999998,
+   "t_p95": 0.2758719999999998,
+   "frames_mean": 69.0,
+   "protocol": "KIRA suite 2 (ML-KEM-768)",
+   "transport": "frag",
+   "p": 0.0,
+   "airtime0_ms": 275.8719999999998,
+   "frames_per_attempt": [
+    33,
+    32,
+    1
+   ]
+  },
+  {
+   "completion": 0.3866,
+   "t_med": 15.776512464086215,
+   "t_p95": 52.63395503709115,
+   "frames_mean": 187.2896,
+   "protocol": "KIRA suite 2 (ML-KEM-768)",
+   "transport": "frag",
+   "p": 0.05,
+   "airtime0_ms": 275.8719999999998,
+   "frames_per_attempt": [
+    33,
+    32,
+    1
+   ]
+  },
+  {
+   "completion": 0.0172,
+   "t_med": 21.935330335785846,
+   "t_p95": 56.069046977727744,
+   "frames_mean": 176.3821,
+   "protocol": "KIRA suite 2 (ML-KEM-768)",
+   "transport": "frag",
+   "p": 0.1,
+   "airtime0_ms": 275.8719999999998,
+   "frames_per_attempt": [
+    33,
+    32,
+    1
+   ]
+  },
+  {
+   "completion": 0.0,
+   "t_med": NaN,
+   "t_p95": NaN,
+   "frames_mean": 165.2042,
+   "protocol": "KIRA suite 2 (ML-KEM-768)",
+   "transport": "frag",
+   "p": 0.2,
+   "airtime0_ms": 275.8719999999998,
+   "frames_per_attempt": [
+    33,
+    32,
+    1
+   ]
+  },
+  {
+   "completion": 1.0,
+   "t_med": 0.09942399999999998,
+   "t_p95": 0.09942399999999998,
+   "frames_mean": 26.0,
+   "protocol": "ephemeral ML-KEM-512 only",
+   "transport": "frag",
+   "p": 0.0,
+   "airtime0_ms": 99.42399999999998,
+   "frames_per_attempt": [
+    12,
+    12
+   ]
+  },
+  {
+   "completion": 0.9467,
+   "t_med": 2.9163520133471503,
+   "t_p95": 34.90933252681917,
+   "frames_mean": 46.853,
+   "protocol": "ephemeral ML-KEM-512 only",
+   "transport": "frag",
+   "p": 0.05,
+   "airtime0_ms": 99.42399999999998,
+   "frames_per_attempt": [
+    12,
+    12
+   ]
+  },
+  {
+   "completion": 0.5869,
+   "t_med": 10.274158368075557,
+   "t_p95": 48.29047174143859,
+   "frames_mean": 65.9058,
+   "protocol": "ephemeral ML-KEM-512 only",
+   "transport": "frag",
+   "p": 0.1,
+   "airtime0_ms": 99.42399999999998,
+   "frames_per_attempt": [
+    12,
+    12
+   ]
+  },
+  {
+   "completion": 0.0608,
+   "t_med": 21.26813262228429,
+   "t_p95": 61.33212605876152,
+   "frames_mean": 67.5396,
+   "protocol": "ephemeral ML-KEM-512 only",
+   "transport": "frag",
+   "p": 0.2,
+   "airtime0_ms": 99.42399999999998,
+   "frames_per_attempt": [
+    12,
+    12
+   ]
+  },
+  {
+   "completion": 1.0,
+   "t_med": 0.3824959999999996,
+   "t_p95": 0.3824959999999996,
+   "frames_mean": 95.0,
+   "protocol": "sigma ML-KEM-512 + ML-DSA-44",
+   "transport": "frag",
+   "p": 0.0,
+   "airtime0_ms": 382.49599999999964,
+   "frames_per_attempt": [
+    12,
+    45,
+    35
+   ]
+  },
+  {
+   "completion": 0.2114,
+   "t_med": 20.791768995020448,
+   "t_p95": 61.375380342303366,
+   "frames_mean": 255.1496,
+   "protocol": "sigma ML-KEM-512 + ML-DSA-44",
+   "transport": "frag",
+   "p": 0.05,
+   "airtime0_ms": 382.49599999999964,
+   "frames_per_attempt": [
+    12,
+    45,
+    35
+   ]
+  },
+  {
+   "completion": 0.003,
+   "t_med": 22.345059939660963,
+   "t_p95": 64.72921169607876,
+   "frames_mean": 211.0523,
+   "protocol": "sigma ML-KEM-512 + ML-DSA-44",
+   "transport": "frag",
+   "p": 0.1,
+   "airtime0_ms": 382.49599999999964,
+   "frames_per_attempt": [
+    12,
+    45,
+    35
+   ]
+  },
+  {
+   "completion": 0.0,
+   "t_med": NaN,
+   "t_p95": NaN,
+   "frames_mean": 110.0255,
+   "protocol": "sigma ML-KEM-512 + ML-DSA-44",
+   "transport": "frag",
+   "p": 0.2,
+   "airtime0_ms": 382.49599999999964,
+   "frames_per_attempt": [
+    12,
+    45,
+    35
+   ]
+  },
+  {
+   "completion": 1.0,
+   "t_med": 0.5239359999999995,
+   "t_p95": 0.5239359999999995,
+   "frames_mean": 129.0,
+   "protocol": "sigma ML-KEM-768 + ML-DSA-65",
+   "transport": "frag",
+   "p": 0.0,
+   "airtime0_ms": 523.9359999999995,
+   "frames_per_attempt": [
+    17,
+    62,
+    47
+   ]
+  },
+  {
+   "completion": 0.0581,
+   "t_med": 23.82346361934991,
+   "t_p95": 67.03680027209504,
+   "frames_mean": 337.0094,
+   "protocol": "sigma ML-KEM-768 + ML-DSA-65",
+   "transport": "frag",
+   "p": 0.05,
+   "airtime0_ms": 523.9359999999995,
+   "frames_per_attempt": [
+    17,
+    62,
+    47
+   ]
+  },
+  {
+   "completion": 0.0,
+   "t_med": NaN,
+   "t_p95": NaN,
+   "frames_mean": 232.4993,
+   "protocol": "sigma ML-KEM-768 + ML-DSA-65",
+   "transport": "frag",
+   "p": 0.1,
+   "airtime0_ms": 523.9359999999995,
+   "frames_per_attempt": [
+    17,
+    62,
+    47
+   ]
+  },
+  {
+   "completion": 0.0,
+   "t_med": NaN,
+   "t_p95": NaN,
+   "frames_mean": 108.9243,
+   "protocol": "sigma ML-KEM-768 + ML-DSA-65",
+   "transport": "frag",
+   "p": 0.2,
+   "airtime0_ms": 523.9359999999995,
+   "frames_per_attempt": [
+    17,
+    62,
+    47
+   ]
+  },
+  {
+   "completion": 1.0,
+   "t_med": 0.10079999999999997,
+   "t_p95": 0.10079999999999997,
+   "frames_mean": 26.0,
+   "protocol": "in-channel re-key suite 1",
+   "transport": "frag",
+   "p": 0.0,
+   "airtime0_ms": 100.79999999999997,
+   "frames_per_attempt": [
+    12,
+    12
+   ]
+  },
+  {
+   "completion": 0.9467,
+   "t_med": 2.9177280133471504,
+   "t_p95": 34.91070852681917,
+   "frames_mean": 46.853,
+   "protocol": "in-channel re-key suite 1",
+   "transport": "frag",
+   "p": 0.05,
+   "airtime0_ms": 100.79999999999997,
+   "frames_per_attempt": [
+    12,
+    12
+   ]
+  },
+  {
+   "completion": 0.5869,
+   "t_med": 10.275534368075558,
+   "t_p95": 48.29184774143858,
+   "frames_mean": 65.9058,
+   "protocol": "in-channel re-key suite 1",
+   "transport": "frag",
+   "p": 0.1,
+   "airtime0_ms": 100.79999999999997,
+   "frames_per_attempt": [
+    12,
+    12
+   ]
+  },
+  {
+   "completion": 0.0608,
+   "t_med": 21.26950862228429,
+   "t_p95": 61.33350205876151,
+   "frames_mean": 67.5396,
+   "protocol": "in-channel re-key suite 1",
+   "transport": "frag",
+   "p": 0.2,
+   "airtime0_ms": 100.79999999999997,
+   "frames_per_attempt": [
+    12,
+    12
+   ]
+  },
+  {
+   "completion": 1.0,
+   "t_med": 0.14156799999999997,
+   "t_p95": 0.14156799999999997,
+   "frames_mean": 36.0,
+   "protocol": "in-channel re-key suite 2",
+   "transport": "frag",
+   "p": 0.0,
+   "airtime0_ms": 141.56799999999998,
+   "frames_per_attempt": [
+    18,
+    16
+   ]
+  },
+  {
+   "completion": 0.8504,
+   "t_med": 6.797883265138803,
+   "t_p95": 42.21553136805969,
+   "frames_mean": 78.0097,
+   "protocol": "in-channel re-key suite 2",
+   "transport": "frag",
+   "p": 0.05,
+   "airtime0_ms": 141.56799999999998,
+   "frames_per_attempt": [
+    18,
+    16
+   ]
+  },
+  {
+   "completion": 0.3006,
+   "t_med": 16.138057007836956,
+   "t_p95": 54.27013722169248,
+   "frames_mean": 98.9145,
+   "protocol": "in-channel re-key suite 2",
+   "transport": "frag",
+   "p": 0.1,
+   "airtime0_ms": 141.56799999999998,
+   "frames_per_attempt": [
+    18,
+    16
+   ]
+  },
+  {
+   "completion": 0.0061,
+   "t_med": 31.766428312682454,
+   "t_p95": 54.692592148613286,
+   "frames_mean": 92.9248,
+   "protocol": "in-channel re-key suite 2",
+   "transport": "frag",
+   "p": 0.2,
+   "airtime0_ms": 141.56799999999998,
+   "frames_per_attempt": [
+    18,
+    16
+   ]
+  },
+  {
+   "completion": 1.0,
+   "t_med": 0.43318399999999996,
+   "t_p95": 0.43318399999999996,
+   "frames_mean": 156.0,
+   "protocol": "KIRA suite 1 (ML-KEM-512)",
+   "transport": "block64",
+   "p": 0.0,
+   "airtime0_ms": 433.18399999999997,
+   "frames_per_attempt": [
+    51,
+    51,
+    1
+   ]
+  },
+  {
+   "completion": 0.9968,
+   "t_med": 24.257249819719647,
+   "t_p95": 48.344686089761126,
+   "frames_mean": 175.486,
+   "protocol": "KIRA suite 1 (ML-KEM-512)",
+   "transport": "block64",
+   "p": 0.05,
+   "airtime0_ms": 433.18399999999997,
+   "frames_per_attempt": [
+    51,
+    51,
+    1
+   ]
+  },
+  {
+   "completion": 0.928,
+   "t_med": 63.80112900224714,
+   "t_p95": 113.11878990972883,
+   "frames_mean": 192.4096,
+   "protocol": "KIRA suite 1 (ML-KEM-512)",
+   "transport": "block64",
+   "p": 0.1,
+   "airtime0_ms": 433.18399999999997,
+   "frames_per_attempt": [
+    51,
+    51,
+    1
+   ]
+  },
+  {
+   "completion": 0.2432,
+   "t_med": 191.32162720333312,
+   "t_p95": 287.3336801735701,
+   "frames_mean": 140.0388,
+   "protocol": "KIRA suite 1 (ML-KEM-512)",
+   "transport": "block64",
+   "p": 0.2,
+   "airtime0_ms": 433.18399999999997,
+   "frames_per_attempt": [
+    51,
+    51,
+    1
+   ]
+  },
+  {
+   "completion": 1.0,
+   "t_med": 0.6085760000000002,
+   "t_p95": 0.6085760000000002,
+   "frames_mean": 219.0,
+   "protocol": "KIRA suite 2 (ML-KEM-768)",
+   "transport": "block64",
+   "p": 0.0,
+   "airtime0_ms": 608.5760000000002,
+   "frames_per_attempt": [
+    73,
+    71,
+    1
+   ]
+  },
+  {
+   "completion": 0.9953,
+   "t_med": 34.388782703212954,
+   "t_p95": 62.958321314712386,
+   "frames_mean": 246.27,
+   "protocol": "KIRA suite 2 (ML-KEM-768)",
+   "transport": "block64",
+   "p": 0.05,
+   "airtime0_ms": 608.5760000000002,
+   "frames_per_attempt": [
+    73,
+    71,
+    1
+   ]
+  },
+  {
+   "completion": 0.9026,
+   "t_med": 91.58737631698213,
+   "t_p95": 147.99955557303363,
+   "frames_mean": 266.1831,
+   "protocol": "KIRA suite 2 (ML-KEM-768)",
+   "transport": "block64",
+   "p": 0.1,
+   "airtime0_ms": 608.5760000000002,
+   "frames_per_attempt": [
+    73,
+    71,
+    1
+   ]
+  },
+  {
+   "completion": 0.1334,
+   "t_med": 270.6745099376658,
+   "t_p95": 381.04709539764696,
+   "frames_mean": 159.3699,
+   "protocol": "KIRA suite 2 (ML-KEM-768)",
+   "transport": "block64",
+   "p": 0.2,
+   "airtime0_ms": 608.5760000000002,
+   "frames_per_attempt": [
+    73,
+    71,
+    1
+   ]
+  },
+  {
+   "completion": 1.0,
+   "t_med": 0.210528,
+   "t_p95": 0.210528,
+   "frames_mean": 76.0,
+   "protocol": "ephemeral ML-KEM-512 only",
+   "transport": "block64",
+   "p": 0.0,
+   "airtime0_ms": 210.528,
+   "frames_per_attempt": [
+    25,
+    25
+   ]
+  },
+  {
+   "completion": 0.9983,
+   "t_med": 10.98440191816428,
+   "t_p95": 28.13362507607102,
+   "frames_mean": 85.5372,
+   "protocol": "ephemeral ML-KEM-512 only",
+   "transport": "block64",
+   "p": 0.05,
+   "airtime0_ms": 210.528,
+   "frames_per_attempt": [
+    25,
+    25
+   ]
+  },
+  {
+   "completion": 0.964,
+   "t_med": 29.269715551094265,
+   "t_p95": 67.75895031035658,
+   "frames_mean": 95.4239,
+   "protocol": "ephemeral ML-KEM-512 only",
+   "transport": "block64",
+   "p": 0.1,
+   "airtime0_ms": 210.528,
+   "frames_per_attempt": [
+    25,
+    25
+   ]
+  },
+  {
+   "completion": 0.5047,
+   "t_med": 90.85324037682962,
+   "t_p95": 162.44005164641027,
+   "frames_mean": 91.8841,
+   "protocol": "ephemeral ML-KEM-512 only",
+   "transport": "block64",
+   "p": 0.2,
+   "airtime0_ms": 210.528,
+   "frames_per_attempt": [
+    25,
+    25
+   ]
+  },
+  {
+   "completion": 1.0,
+   "t_med": 0.8504640000000008,
+   "t_p95": 0.8504640000000008,
+   "frames_mean": 306.0,
+   "protocol": "sigma ML-KEM-512 + ML-DSA-44",
+   "transport": "block64",
+   "p": 0.0,
+   "airtime0_ms": 850.4640000000007,
+   "frames_per_attempt": [
+    25,
+    101,
+    77
+   ]
+  },
+  {
+   "completion": 0.9931,
+   "t_med": 48.78125593428146,
+   "t_p95": 81.24348875023607,
+   "frames_mean": 343.5571,
+   "protocol": "sigma ML-KEM-512 + ML-DSA-44",
+   "transport": "block64",
+   "p": 0.05,
+   "airtime0_ms": 850.4640000000007,
+   "frames_per_attempt": [
+    25,
+    101,
+    77
+   ]
+  },
+  {
+   "completion": 0.8641,
+   "t_med": 129.27657301217786,
+   "t_p95": 196.03153577469266,
+   "frames_mean": 365.4238,
+   "protocol": "sigma ML-KEM-512 + ML-DSA-44",
+   "transport": "block64",
+   "p": 0.1,
+   "airtime0_ms": 850.4640000000007,
+   "frames_per_attempt": [
+    25,
+    101,
+    77
+   ]
+  },
+  {
+   "completion": 0.0613,
+   "t_med": 381.17833486527877,
+   "t_p95": 510.35572307565366,
+   "frames_mean": 172.8867,
+   "protocol": "sigma ML-KEM-512 + ML-DSA-44",
+   "transport": "block64",
+   "p": 0.2,
+   "airtime0_ms": 850.4640000000007,
+   "frames_per_attempt": [
+    25,
+    101,
+    77
+   ]
+  },
+  {
+   "completion": 1.0,
+   "t_med": 1.1757440000000017,
+   "t_p95": 1.1757440000000017,
+   "frames_mean": 423.0,
+   "protocol": "sigma ML-KEM-768 + ML-DSA-65",
+   "transport": "block64",
+   "p": 0.0,
+   "airtime0_ms": 1175.7440000000017,
+   "frames_per_attempt": [
+    37,
+    139,
+    105
+   ]
+  },
+  {
+   "completion": 0.9914,
+   "t_med": 68.53290273465782,
+   "t_p95": 105.64794238275653,
+   "frames_mean": 474.9117,
+   "protocol": "sigma ML-KEM-768 + ML-DSA-65",
+   "transport": "block64",
+   "p": 0.05,
+   "airtime0_ms": 1175.7440000000017,
+   "frames_per_attempt": [
+    37,
+    139,
+    105
+   ]
+  },
+  {
+   "completion": 0.8156,
+   "t_med": 180.20104002023888,
+   "t_p95": 256.7042042620666,
+   "frames_mean": 490.3226,
+   "protocol": "sigma ML-KEM-768 + ML-DSA-65",
+   "transport": "block64",
+   "p": 0.1,
+   "airtime0_ms": 1175.7440000000017,
+   "frames_per_attempt": [
+    37,
+    139,
+    105
+   ]
+  },
+  {
+   "completion": 0.0212,
+   "t_med": 526.6530313918179,
+   "t_p95": 678.1061378612876,
+   "frames_mean": 179.5232,
+   "protocol": "sigma ML-KEM-768 + ML-DSA-65",
+   "transport": "block64",
+   "p": 0.2,
+   "airtime0_ms": 1175.7440000000017,
+   "frames_per_attempt": [
+    37,
+    139,
+    105
+   ]
+  },
+  {
+   "completion": 1.0,
+   "t_med": 0.213856,
+   "t_p95": 0.213856,
+   "frames_mean": 77.0,
+   "protocol": "in-channel re-key suite 1",
+   "transport": "block64",
+   "p": 0.0,
+   "airtime0_ms": 213.856,
+   "frames_per_attempt": [
+    26,
+    25
+   ]
+  },
+  {
+   "completion": 0.9978,
+   "t_med": 11.13347173616458,
+   "t_p95": 28.482989964192797,
+   "frames_mean": 86.7808,
+   "protocol": "in-channel re-key suite 1",
+   "transport": "block64",
+   "p": 0.05,
+   "airtime0_ms": 213.856,
+   "frames_per_attempt": [
+    26,
+    25
+   ]
+  },
+  {
+   "completion": 0.9623,
+   "t_med": 29.96499346623784,
+   "t_p95": 67.26370387322507,
+   "frames_mean": 96.7381,
+   "protocol": "in-channel re-key suite 1",
+   "transport": "block64",
+   "p": 0.1,
+   "airtime0_ms": 213.856,
+   "frames_per_attempt": [
+    26,
+    25
+   ]
+  },
+  {
+   "completion": 0.4941,
+   "t_med": 92.25167526590607,
+   "t_p95": 167.23787592491095,
+   "frames_mean": 92.7244,
+   "protocol": "in-channel re-key suite 1",
+   "transport": "block64",
+   "p": 0.2,
+   "airtime0_ms": 213.856,
+   "frames_per_attempt": [
+    26,
+    25
+   ]
+  },
+  {
+   "completion": 1.0,
+   "t_med": 0.305728,
+   "t_p95": 0.305728,
+   "frames_mean": 110.0,
+   "protocol": "in-channel re-key suite 2",
+   "transport": "block64",
+   "p": 0.0,
+   "airtime0_ms": 305.728,
+   "frames_per_attempt": [
+    38,
+    35
+   ]
+  },
+  {
+   "completion": 0.9975,
+   "t_med": 16.592364278812774,
+   "t_p95": 37.552345918169145,
+   "frames_mean": 123.9283,
+   "protocol": "in-channel re-key suite 2",
+   "transport": "block64",
+   "p": 0.05,
+   "airtime0_ms": 305.728,
+   "frames_per_attempt": [
+    38,
+    35
+   ]
+  },
+  {
+   "completion": 0.948,
+   "t_med": 44.06284441939093,
+   "t_p95": 88.47917276048926,
+   "frames_mean": 137.5512,
+   "protocol": "in-channel re-key suite 2",
+   "transport": "block64",
+   "p": 0.1,
+   "airtime0_ms": 305.728,
+   "frames_per_attempt": [
+    38,
+    35
+   ]
+  },
+  {
+   "completion": 0.3622,
+   "t_med": 134.28027690913203,
+   "t_p95": 220.28811702600518,
+   "frames_mean": 116.765,
+   "protocol": "in-channel re-key suite 2",
+   "transport": "block64",
+   "p": 0.2,
+   "airtime0_ms": 305.728,
+   "frames_per_attempt": [
+    38,
+    35
+   ]
+  }
+ ]
+}

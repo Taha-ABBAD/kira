@@ -1,0 +1,7 @@
+{
+  "openssl": "OpenSSL 3.6.3 9 Jun 2026",
+  "x25519mlkem768_mldsa65": {"group": "X25519MLKEM768", "negotiated": "X25519MLKEM768", "sigalg": "ML-DSA-65", "bytes_c2s": 10245, "bytes_s2c": 10178, "flights": 3},
+  "x25519mlkem768_mldsa44": {"group": "X25519MLKEM768", "negotiated": "X25519MLKEM768", "sigalg": "ML-DSA-44", "bytes_c2s": 7827, "bytes_s2c": 7760, "flights": 3},
+  "mlkem768_mldsa65": {"group": "MLKEM768", "negotiated": "MLKEM768", "sigalg": "ML-DSA-65", "bytes_c2s": 10213, "bytes_s2c": 10146, "flights": 3},
+  "mlkem512_mldsa44": {"group": "MLKEM512", "negotiated": "MLKEM512", "sigalg": "ML-DSA-44", "bytes_c2s": 7411, "bytes_s2c": 7408, "flights": 3}
+}
