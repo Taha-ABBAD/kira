@@ -1,0 +1,20 @@
+# Build outputs
+impl/build/
+impl/build-bench/
+impl/build-ct/
+*.o
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Tamarin: KEM library is fetched by tamarin/fetch_kemlib.sh (no upstream license)
+tamarin/kemlib/
+*.proof.spthy
+
+# Editors and OS
+.DS_Store
+*.swp
+*~
+*.bak
