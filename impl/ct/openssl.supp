@@ -1,0 +1,18 @@
+# Valgrind suppressions for the constant-time check. Each entry must name a
+# decision that is public by protocol design; see the top-level README.md.
+#
+# AES-256-GCM decryption (suites 2-3): EVP_DecryptFinal_ex compares the
+# computed tag with the received tag (CRYPTO_memcmp, constant time) and then
+# branches on the result, i.e. on the accept/reject decision of the AEAD
+# check, which the protocol treats as public (kira_aead_open declassifies the
+# same decision for Ascon). The suppression covers only stacks that pass
+# through EVP_DecryptFinal_ex inside kira_aead_open.
+{
+   gcm-tag-decision
+   Memcheck:Cond
+   obj:*libcrypto.so*
+   ...
+   fun:EVP_DecryptFinal_ex
+   fun:gcm
+   fun:kira_aead_open
+}

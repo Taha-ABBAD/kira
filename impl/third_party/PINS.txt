@@ -1,0 +1,3 @@
+mlkem-native 4d69d6b0358e678e3a694ea1bb8404a41770f68e (tag v2.1.0) https://github.com/pq-code-package/mlkem-native ; copied: mlkem/ without native backends, LICENSE
+ascon-c 446347f21b209f3921c65ece70027c366cbe1693 https://github.com/ascon/ascon-c ; copied: crypto_aead/asconaead128/ref, LWC_AEAD_KAT_128_128.txt, LICENSE (CC0)
+pyascon 288c4b3 (2025-02-13) https://github.com/meichlseder/pyascon ; used only by xcheck (Python 3.9-compatible; matches ascon-c KAT, 1089/1089)
